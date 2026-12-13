@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="description" content="接水果：滑動或移動滑鼠接住掉落的emoji，40 秒挑戰最高分。支援手機、平板、電腦。">
+<title>接水果 🍎 Emoji Catch</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍎</text></svg>">
+<style>
+  :root{
+    --bg1:#1d2b53; --bg2:#3b5d9e; --panel:rgba(255,255,255,.12);
+    --line:rgba(255,255,255,.28); --text:#fff; --accent:#ffd23f;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+    color:var(--text);
+    background:linear-gradient(170deg,var(--bg1),var(--bg2) 55%,#7a4fbf);
+    display:flex;flex-direction:column;align-items:center;
+    touch-action:none;user-select:none;
+  }
+  #wrap{width:100%;max-width:520px;height:100%;display:flex;flex-direction:column;padding:10px;gap:8px}
+
+  /* ---- HUD ---- */
+  #hud{display:flex;gap:6px;flex:none}
+  .stat{
+    flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:6px 4px;text-align:center;backdrop-filter:blur(6px);
+  }
+  .stat b{display:block;font-size:clamp(17px,5.4vw,24px);line-height:1.15;font-variant-numeric:tabular-nums}
+  .stat span{font-size:clamp(9px,2.6vw,11px);opacity:.75;letter-spacing:.5px}
+  #combo.on{color:var(--accent);text-shadow:0 0 12px rgba(255,210,63,.65)}
+
+  /* ---- Stage ---- */
+  #stage{position:relative;flex:1;border-radius:16px;overflow:hidden;
+    border:1px solid var(--line);background:rgba(0,0,0,.16)}
+  .drop{position:absolute;left:0;top:0;line-height:1;will-change:transform;pointer-events:none}
+  #paddle{position:absolute;left:0;top:0;height:clamp(26px,6vw,36px);
+    width:clamp(76px,26vw,120px);border-radius:999px;display:grid;place-items:center;
+    background:linear-gradient(180deg,#fff6dc,#f0b429);
+    box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 -3px 0 rgba(0,0,0,.16);
+    font-size:clamp(14px,4vw,18px);will-change:transform;pointer-events:none}
+  .pop{position:absolute;left:0;top:0;font-weight:800;pointer-events:none;
+    font-size:clamp(14px,4vw,20px);color:var(--accent);text-shadow:0 2px 6px rgba(0,0,0,.5);
+    animation:rise .7s ease-out forwards}
+  @keyframes rise{from{opacity:1;transform:translateY(0) scale(1)}
+    to{opacity:0;transform:translateY(-46px) scale(1.35)}}
+  .shake{animation:shk .22s}
+  @keyframes shk{0%,100%{transform:translate(0)}25%{transform:translate(-7px,3px)}
+    75%{transform:translate(7px,-3px)}}
+
+  /* ---- Overlay ---- */
+  #veil{position:absolute;inset:0;display:grid;place-items:center;padding:18px;
+    background:rgba(10,16,34,.82);backdrop-filter:blur(7px);text-align:center;z-index:5}
+  #veil.hide{display:none}
+  #veil h1{margin:0 0 6px;font-size:clamp(26px,8vw,40px)}
+  #veil p{margin:0 0 4px;font-size:clamp(13px,3.6vw,16px);opacity:.9;line-height:1.65}
+  #veil .big{font-size:clamp(34px,10vw,52px);font-weight:800;color:var(--accent);
+    font-variant-numeric:tabular-nums;margin:6px 0}
+  #veil .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  .btn{border:0;border-radius:999px;padding:12px 24px;font-size:clamp(15px,4.2vw,19px);
+    font-weight:800;cursor:pointer;color:#2a1d00;font-family:inherit;
+    background:linear-gradient(180deg,#ffe58a,#f0b429);box-shadow:0 5px 0 #b9861c;transition:.08s}
+  .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #b9861c}
+  .btn.ghost{background:transparent;color:#fff;border:1.5px solid var(--line);box-shadow:none}
+  .btn.ghost:active{background:rgba(255,255,255,.14)}
+  .tag{display:inline-block;margin-top:10px;font-size:12px;padding:4px 12px;border-radius:999px;
+    background:rgba(255,210,63,.2);border:1px solid rgba(255,210,63,.45);color:var(--accent)}
+  #how{font-size:clamp(11px,3vw,13px);opacity:.72;margin-top:12px;line-height:1.8}
+
+  /* ---- Footer ---- */
+  #bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+    font-size:11px;opacity:.8}
+  #bar button{background:var(--panel);border:1px solid var(--line);color:#fff;
+    border-radius:9px;padding:7px 11px;font-size:11px;cursor:pointer;font-family:inherit}
+</style>
+</head>
+<body>
+<div id="wrap">
+
+  <div id="hud">
+    <div class="stat"><b id="score">0</b><span>分數</span></div>
+    <div class="stat"><b id="best">0</b><span>最高分</span></div>
+    <div class="stat" id="combo"><b>×1</b><span>連擊</span></div>
+    <div class="stat"><b id="time">40</b><span>秒</span></div>
+    <div class="stat"><b id="lives">❤❤❤</b><span>生命</span></div>
+  </div>
+
+  <div id="stage">
+    <div id="paddle">🧺</div>
+    <div id="veil">
+      <div>
+        <h1>🍎 接水果</h1>
+        <p>滑動 / 移動滑鼠，用籃子接住掉落的水果<br>越後面掉越快，連續接到有連擊加分</p>
+        <p style="opacity:.72;font-size:13px">💣 炸彈會扣血 &nbsp;·&nbsp; ⭐ 星星加倍 &nbsp;·&nbsp; 🧲 磁鐵吸水果</p>
+        <div class="row">
+          <button class="btn" id="startBtn">開始遊戲</button>
+        </div>
+        <div id="how">🖱️ 電腦：移動滑鼠或 ← → 鍵<br>📱 手機：手指在畫面上滑動</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="bar">
+    <span>Emoji Catch · v1.0 · 純 HTML/JS，離線可玩</span>
+    <span>
+      <button id="muteBtn">🔊 音效開</button>
+      <button id="resetBtn">重設最高分</button>
+    </span>
+  </div>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ================= 設定 ================= */
+var DURATION = 40;            // 一關秒數
+var START_LIVES = 3;
+var FRUITS = [
+  {e:"🍎",p:10},{e:"🍌",p:10},{e:"🍇",p:15},{e:"🍉",p:15},
+  {e:"🍓",p:20},{e:"🥝",p:20},{e:"🍍",p:25},{e:"🍑",p:25},
+  {e:"🍒",p:30},{e:"🥭",p:30}
+];
+var BOMB = {e:"💣",p:-1};     // p<0 代表炸彈
+var STAR = {e:"⭐",p:2};      // 分數倍率
+var MAGNET = {e:"🧲",p:3};    // 磁鐵
+
+/* ================= _dom ================= */
+var stage  = document.getElementById("stage");
+var paddle = document.getElementById("paddle");
+var veil   = document.getElementById("veil");
+var el = {
+  score: document.getElementById("score"),
+  best:  document.getElementById("best"),
+  combo: document.getElementById("combo"),
+  time:  document.getElementById("time"),
+  lives: document.getElementById("lives")
+};
+
+/* ================= 狀態 ================= */
+var S = null;                 // 一局的狀態，null = 未在遊玩中
+var best = readBest();
+var muted = false;
+var drops = [];               // 場上的掉落物 {o,e,d,x,y,r,vy,t}
+var raf = 0, spawnTimer = 0, lastT = 0;
+var pointerX = null;          // 指標目標 X（null = 未控制）
+
+function readBest(){
+  try { return parseInt(localStorage.getItem("emojiCatch.best") || "0", 10) || 0; }
+  catch(e){ return 0; }
+}
+function writeBest(v){
+  try { localStorage.setItem("emojiCatch.best", String(v)); } catch(e){}
+}
+
+/* ================= 音效（即時合成，不需要音訊檔案） ================= */
+var actx = null;
+function beep(freq, dur, type, vol){
+  if (muted) return;
+  try {
+    if (!actx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = new AC();
+    }
+    if (actx.state === "suspended") actx.resume();
+    var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol || 0.16, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch(e){}
+}
+function chime(a){ beep(a,0.10,"triangle",0.15); setTimeout(function(){ beep(a*1.5,0.12,"triangle",0.13); },70); }
+
+/* ================= 尺寸 ================= */
+function W(){ return stage.clientWidth; }
+function H(){ return stage.clientHeight; }
+
+/* ================= 輸入 ================= */
+function stageX(clientX){
+  var r = stage.getBoundingClientRect();
+  return Math.max(0, Math.min(W(), clientX - r.left));
+}
+stage.addEventListener("pointermove", function(ev){ pointerX = stageX(ev.clientX); }, {passive:true});
+stage.addEventListener("pointerdown", function(ev){
+  pointerX = stageX(ev.clientX);
+  if (actx && actx.state === "suspended") actx.resume();
+}, {passive:true});
+document.addEventListener("pointerleave", function(){ /* 遊標離開時保留最後位置，避免籃子跳回中間 */ });
+
+var keys = {};
+document.addEventListener("keydown", function(ev){
+  if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { keys[ev.key] = true; ev.preventDefault(); }
+  if ((ev.key === " " || ev.key === "Enter") && !S) { ev.preventDefault(); start(); }
+});
+document.addEventListener("keyup", function(ev){
+  if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") keys[ev.key] = false;
+});
+
+/* ================= 掉落物 ================= */
+function spawn(){
+  // 依進度決定種類
+  var prog = S.elapsed / DURATION;            // 0 → 1
+  var r = Math.random();
+  var kind;
+  if (r < 0.10 + prog * 0.12)      kind = {t:"bomb",   d:BOMB};
+  else if (r < 0.14 + prog * 0.14) kind = {t:"star",   d:STAR};
+  else if (r < 0.16 + prog * 0.15) kind = {t:"magnet", d:MAGNET};
+  else                             kind = {t:"fruit",  d:FRUITS[(Math.random()*FRUITS.length)|0]};
+
+  var size = kind.t === "fruit" ? 30 : 28;
+  var o = document.createElement("div");
+  o.className = "drop";
+  o.textContent = kind.d.e;
+  o.style.fontSize = size + "px";
+  stage.appendChild(o);
+
+  var base = 118 + prog * 165;                 // 每秒下落像素
+  var obj = {
+    o:o, e:kind.d.e, d:kind.d, t:kind.t,
+    x: 18 + Math.random() * Math.max(1, W() - 36),
+    y: -size,
+    r: size * 0.5,
+    vy: base * (0.85 + Math.random() * 0.4),
+    vx: (Math.random() - 0.5) * 34,
+    spin: (Math.random() - 0.5) * 220, a: 0
+  };
+  drops.push(obj);
+}
+
+function removeDrop(i){
+  var d = drops[i];
+  if (d.o.parentNode) d.o.parentNode.removeChild(d.o);
+  drops.splice(i, 1);
+}
+
+function clearDrops(){
+  while (drops.length) removeDrop(drops.length - 1);
+}
+
+function popText(txt, x, y){
+  var o = document.createElement("div");
+  o.className = "pop";
+  o.textContent = txt;
+  o.style.transform = "translate(" + (x - 14) + "px," + y + "px)";
+  stage.appendChild(o);
+  setTimeout(function(){ if (o.parentNode) o.parentNode.removeChild(o); }, 720);
+}
+
+/* ================= 遊玩主邏輯 ================= */
+function start(){
+  clearDrops();
+  S = {
+    score:0, lives:START_LIVES, streak:0, mult:1, magnet:0,
+    elapsed:0, left:DURATION, spawnGap:0.82, px: W()/2, over:false, pending:null
+  };
+  veil.classList.add("hide");
+  paint();
+  lastT = 0;
+  if (raf) cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(frame);
+}
+
+function frame(ts){
+  if (!S) return;
+  if (!lastT) lastT = ts;
+  var dt = Math.min(0.033, (ts - lastT) / 1000);   // 上限 33ms，切回分頁時不會一次衝太多
+  lastT = ts;
+  step(dt);
+  raf = requestAnimationFrame(frame);
+}
+
+function step(dt){
+  S.elapsed += dt;
+  S.left -= dt;
+  if (S.left <= 0) { S.left = 0; end("⏰ 時間到！"); return; }
+
+  /* --- 籃子：指標優先，其次鍵盤 --- */
+  var pw = paddle.offsetWidth, speed = 620;
+  if (keys.ArrowLeft)  pointerX = (pointerX === null ? S.px : pointerX) - speed * dt;
+  if (keys.ArrowRight) pointerX = (pointerX === null ? S.px : pointerX) + speed * dt;
+  var target = (pointerX === null) ? S.px : pointerX;
+  // 平滑跟隨，手感比較不硬
+  S.px += (target - S.px) * Math.min(1, dt * 18);
+  S.px = Math.max(pw/2, Math.min(W() - pw/2, S.px));
+  var py = H() - paddle.offsetHeight - 8;
+  paddle.style.transform = "translate(" + (S.px - pw/2) + "px," + py + "px)";
+
+  /* --- 生成 --- */
+  S.spawnGap -= dt;
+  if (S.spawnGap <= 0) {
+    spawn();
+    var prog = S.elapsed / DURATION;
+    S.spawnGap = (0.82 - prog * 0.46) * (0.75 + Math.random() * 0.5);
+    if (S.spawnGap < 0.16) S.spawnGap = 0.16;
+  }
+
+  /* --- 物理 + 碰撞 --- */
+  var magnetOn = S.magnet > 0;
+  if (magnetOn) S.magnet -= dt;
+  for (var i = drops.length - 1; i >= 0; i--) {
+    var d = drops[i];
+    if (magnetOn && d.t === "fruit") {
+      var dx = S.px - d.x, dy = py - d.y;
+      var dist = Math.sqrt(dx*dx + dy*dy) || 1;
+      if (dist < 230) { d.x += dx / dist * 300 * dt; d.y += dy / dist * 300 * dt; }
+    }
+    d.y += d.vy * dt;
+    d.x += d.vx * dt;
+    if (d.x < d.r) { d.x = d.r; d.vx *= -1; }
+    if (d.x > W() - d.r) { d.x = W() - d.r; d.vx *= -1; }
+    d.a += d.spin * dt;
+    d.o.style.transform = "translate(" + (d.x - d.r) + "px," + (d.y - d.r) + "px) rotate(" + d.a + "deg)";
+
+    // 接到：籃子頂端附近
+    var hit = d.y + d.r > py && d.y - d.r < py + paddle.offsetHeight &&
+              Math.abs(d.x - S.px) < pw/2 + d.r * 0.7;
+    if (hit) { catchIt(d, i); continue; }
+
+    // 出場（掉出畫面底端）
+    if (d.y - d.r > H()) {
+      if (d.t === "fruit") miss(d);   // miss() 也可能設定 pending
+      removeDrop(i);
+    }
+  }
+  // 結束條件統一在這裡處理：迴圈跑得一半不中斷，避免殘留 DOM 節點
+  if (S.pending) { end(S.pending); return; }
+  paint();
+}
+
+function catchIt(d, i){
+  if (d.t === "fruit") {
+    S.streak++;
+    var comboMul = 1 + Math.min(4, Math.floor(S.streak / 4));   // 最高 ×5
+    var gain = Math.round(d.d.p * S.mult * comboMul);
+    S.score += gain;
+    popText("+" + gain, d.x, d.y);
+    chime(520 + Math.min(9, S.streak) * 46);
+    if (S.streak > 0 && S.streak % 8 === 0) beep(880, 0.18, "square", 0.12);
+  } else if (d.t === "bomb") {
+    S.streak = 0;
+    S.mult = 1;
+    S.lives--;
+    popText("💥 -1", d.x, d.y);
+    beep(90, 0.30, "sawtooth", 0.22);
+    stage.classList.remove("shake");
+    void stage.offsetWidth;                 // 強制重播動畫
+    stage.classList.add("shake");   // 需先拿掉 class 才重播
+    if (S.lives <= 0) { S.pending = "💥 生命用完了！"; }   // 交給 step() 結算，避免在此中斷迴圈
+  } else if (d.t === "star") {
+    S.mult = 2;
+    popText("⭐ 分數 ×2", d.x, d.y);
+    chime(760);
+    setTimeout(function(){ if (S) S.mult = 1; }, 6000);
+  } else if (d.t === "magnet") {
+    S.magnet = 5;
+    popText("🧲 磁鐵 5 秒", d.x, d.y);
+    chime(640);
+  }
+  removeDrop(i);
+  paint();
+}
+
+function miss(d){
+  S.streak = 0;
+  S.lives--;
+  popText("✕", d.x, H() - 54);
+  beep(200, 0.14, "sine", 0.13);
+  if (S.lives <= 0 && !S.pending) S.pending = "💔 漏掉太多了！";
+}
+
+function end(msg){
+  if (!S || S.over) return;
+  S.over = true;
+  clearDrops();
+  var sc = S.score;
+  var isBest = sc > best;
+  if (isBest) { best = sc; writeBest(best); }
+  cancelAnimationFrame(raf); raf = 0;
+  // 先算完結算資料，最後才把 S 設回 null（paint() 會讀 S）
+  var rank = sc >= 900 ? "S" : sc >= 600 ? "A" : sc >= 350 ? "B" : sc >= 150 ? "C" : "D";
+  veil.innerHTML =
+    '<div><h1>' + msg + '</h1>' +
+    '<div class="big">' + sc + '</div>' +
+    '<p>評級 <b>' + rank + '</b> · 最高分 <b>' + best + '</b>' + (isBest && sc > 0 ? ' 🎉 新紀錄' : '') + '</p>' +
+    '<div class="row"><button class="btn" id="againBtn">再玩一次</button>' +
+    '<button class="btn ghost" id="homeBtn">回主畫面</button></div>' +
+    '<div class="how" style="font-size:12px;opacity:.7;margin-top:12px">用滑鼠或手指移動籃子 · 空白鍵也能開始</div></div>';
+  veil.classList.remove("hide");
+  var againBtn = document.getElementById("againBtn");
+  var homeBtn  = document.getElementById("homeBtn");
+  if (againBtn) againBtn.addEventListener("click", start);
+  if (homeBtn)  homeBtn.addEventListener("click", home);
+  S = null;
+  paint();
+  beep(isBest ? 880 : 320, 0.25, isBest ? "triangle" : "sine", 0.16);
+}
+
+function home(){
+  clearDrops();
+  if (raf) cancelAnimationFrame(raf); raf = 0;
+  S = null;
+  veil.innerHTML =
+    '<div><h1>🍎 接水果</h1>' +
+    '<p>滑動 / 移動滑鼠，用籃子接住掉落的水果<br>越後面掉越快，連續接到有連擊加分</p>' +
+    '<p style="opacity:.72;font-size:13px">💣 炸彈會扣血 &nbsp;·&nbsp; ⭐ 星星加倍 &nbsp;·&nbsp; 🧲 磁鐵吸水果</p>' +
+    '<div class="row"><button class="btn" id="startBtn">開始遊戲</button></div>' +
+    '<div class="how" style="font-size:12px;opacity:.7;margin-top:12px">🖱️ 電腦：移動滑鼠或 ← → 鍵<br>📱 手機：手指在畫面上滑動</div></div>';
+  veil.classList.remove("hide");
+  bindStart();
+  paint();
+}
+
+function bindStart(){
+  var b = document.getElementById("startBtn");
+  if (b) b.addEventListener("click", start);
+}
+
+/* ================= 畫面更新 ================= */
+function paint(){
+  var sc = S ? S.score : 0;
+  var st = S ? S.streak : 0;
+  var mul = 1 + Math.min(4, Math.floor(st / 4));
+  el.score.textContent = sc;
+  el.best.textContent = best;
+  el.time.textContent = S ? Math.ceil(S.left) : DURATION;
+  var lv = S ? Math.max(0, S.lives) : START_LIVES;
+  el.lives.textContent = lv > 0 ? new Array(lv + 1).join("❤") : "—";
+  el.combo.firstChild.nodeValue = "×" + mul;
+  el.combo.className = mul > 1 ? "on" : "";
+}
+
+/* ================= 工具列 ================= */
+document.getElementById("muteBtn").addEventListener("click", function(){
+  muted = !muted;
+  this.textContent = muted ? "🔇 音效關" : "🔊 音效開";
+  if (!muted) beep(660, 0.1, "triangle", 0.14);
+});
+document.getElementById("resetBtn").addEventListener("click", function(){
+  best = 0; writeBest(0); paint();
+  this.textContent = "已重設";
+  var self = this;
+  setTimeout(function(){ self.textContent = "重設最高分"; }, 1200);
+});
+
+/* 切到別的分頁就重設時間基準，避免回來時一次跳太多 */
+document.addEventListener("visibilitychange", function(){
+  if (document.hidden) lastT = 0;
+});
+
+/* 尺寸改變時要讓籃子保持在範圍內 */
+window.addEventListener("resize", function(){
+  if (!S) return;
+  var pw = paddle.offsetWidth;
+  S.px = Math.max(pw/2, Math.min(W() - pw/2, S.px));
+});
+
+/* ================= 啟動 ================= */
+bindStart();
+paint();
+// 空白鍵在主畫面也能開始
+document.addEventListener("keydown", function(ev){
+  if ((ev.key === " " || ev.key === "Enter") && !S && !veil.classList.contains("hide")) {
+    ev.preventDefault(); start();
+  }
+});
+})();
+</script>
+</body>
+</html>
